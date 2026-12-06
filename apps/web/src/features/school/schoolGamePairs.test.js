@@ -1,13 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-
-let createPairsRound;
-let resolveOpenedPair;
-try {
-  ({ createPairsRound, resolveOpenedPair } = await import('../games/school/pairsLogic.js'));
-} catch {
-  // Keep the expected RED as a behavior assertion while the helper is absent.
-}
+import { createPairsRound, resolveOpenedPair } from '../games/school/pairsLogic.js';
 
 test('resolves the two opened cards without leaking assignments into module scope', () => {
   assert.equal(typeof resolveOpenedPair, 'function', 'opened-pair evaluation must be available');
