@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp, useT } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { vocabulary, shuffle } from '../../data/index.js';
 import { sfx } from '../../audio/sfx.js';
 import { Confetti } from '../../ui/kit.jsx';
@@ -71,9 +72,9 @@ export default function Memory() {
     const xp = 15 + stars * 8, coins = 8 + stars * 5;
     sfx.levelUp();
     api.addAttempt({ taskType: 'match', topic: 'memory game', level: user.level, correct: true, durationMs: sec * 1000 }).catch(() => {});
-    const u = await api.earn({ xp, coins }).catch(() => null);
-    if (u) setUser(u);
-    setDone({ stars, xp, coins });
+    const claim = await claimReward(() => api.earn({ xp, coins }));
+    if (claim.user) setUser(claim.user);
+    setDone({ stars, xp, coins, awarded: claim.awarded });
   };
 
   return (
@@ -111,7 +112,7 @@ export default function Memory() {
           <Confetti burst />
           <div className="text-3xl">{'⭐'.repeat(done.stars)}</div>
           <div className="text-xl font-black mt-1">{t('games.win')}</div>
-          <div className="chip mt-2">🎁 {t('games.reward')}: ⭐ {done.xp} · 🪙 {done.coins}</div>
+          {done.awarded ? <div className="chip mt-2">🎁 {t('games.reward')}: ⭐ {done.xp} · 🪙 {done.coins}</div> : <p role="status" className="mt-2 text-sm font-semibold text-ink/60">{t('economy.rewardUnavailable')}</p>}
           <div className="flex gap-2 mt-4">
             <button className="btn-primary flex-1" onClick={restart}>🔁 {t('games.again')}</button>
             <Link to="/games" className="btn-ghost flex-1">{t('games.back')}</Link>

@@ -25,6 +25,10 @@ def asset_name(p):
     return f"frp-{p['id']}.pdf"
 
 
+def all_downloads_verified(*, attempted, verified):
+    return attempted > 0 and verified == attempted
+
+
 def fetch(p):
     dest = RELEASE_DIR / asset_name(p)
     if dest.exists():
@@ -112,7 +116,7 @@ def main():
                     "provenance": "corpus", "attempted": len(records), "verified": ok,
                     "failed": len(files) - ok, "files": files})
     print(f"SUMMARY attempted={len(records)} verified={ok} failed={len(files) - ok}")
-    return 0 if ok else 1
+    return 0 if all_downloads_verified(attempted=len(records), verified=ok) else 1
 
 
 if __name__ == "__main__":

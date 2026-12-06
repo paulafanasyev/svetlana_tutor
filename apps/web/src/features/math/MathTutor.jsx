@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp, useLocale } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { pickL } from '../../i18n/index.js';
 import { teacherById } from '../../data/teachers.js';
 import Avatar, { SpeechBubble, useEmotion } from '../../avatar/Avatar.jsx';
@@ -53,6 +54,7 @@ const T = {
   mixed: { ru: 'разные темы', en: 'mixed topics' },
   sent: { ru: 'Результат отправлен учителю в журнал', en: 'Your result was sent to the teacher' },
   xpRule: { ru: 'Без подсказок 10 ⭐, с одной 7, с двумя 4, с тремя 2', en: 'No hints 10 ⭐, one 7, two 4, three 2' },
+  rewardUnavailable: { ru: 'Награды XP и монеты временно недоступны.', en: 'XP and coin rewards are temporarily unavailable.' },
 };
 
 export default function MathTutor() {
@@ -139,9 +141,9 @@ export default function MathTutor() {
     const coins = 5 + solved * 2;
     const hintsTotal = all.reduce((a, b) => a + b.hints, 0);
     const sent = assignment ? !!mathStore.complete({ assignmentId: assignment.id, solved, total: all.length, hints: hintsTotal }) : false;
-    const u = await api.earn({ xp, coins }).catch(() => null);
-    if (u) setUser(u);
-    setReward({ xp, coins, solved, total: all.length, hints: hintsTotal, sent });
+    const claim = await claimReward(() => api.earn({ xp, coins }));
+    if (claim.user) setUser(claim.user);
+    setReward({ xp, coins, solved, total: all.length, hints: hintsTotal, sent, awarded: claim.awarded });
     sfx.levelUp(); flash('happy', 6000);
     setPhase('done');
   };
@@ -200,9 +202,10 @@ export default function MathTutor() {
         <h1 className="h1 mt-4">🎉 {tr('done')}</h1>
         <div className="card p-6 mt-5 grid grid-cols-3 gap-3">
           <div><div className="text-3xl font-black text-primary">{reward.solved}/{reward.total}</div><div className="label">{tr('solved')}</div></div>
-          <div><div className="text-3xl font-black text-violet-500">+{reward.xp}</div><div className="label">XP</div></div>
+          <div><div className="text-3xl font-black text-violet-500">{reward.awarded ? `+${reward.xp}` : '—'}</div><div className="label">XP</div></div>
           <div><div className="text-3xl font-black text-amber-500">{reward.hints}</div><div className="label">{tr('hintsUsed')}</div></div>
         </div>
+        {!reward.awarded && <p role="status" className="mt-3 text-sm font-semibold text-ink/60">{tr('rewardUnavailable')}</p>}
         {reward.sent && <div role="status" className="chip !bg-emerald-100 text-emerald-700 mt-4">✅ {tr('sent')}</div>}
         <div className="flex gap-3 mt-6">
           <button className="btn-primary flex-1" onClick={() => setPhase('setup')}>🔁 {tr('again')}</button>

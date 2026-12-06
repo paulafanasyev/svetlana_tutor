@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp, useT } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { grammar, shuffle, pickOne } from '../../data/index.js';
 import { sfx } from '../../audio/sfx.js';
 import { Confetti } from '../../ui/kit.jsx';
@@ -30,12 +31,13 @@ export default function GrammarShooter() {
   const [combo, setCombo] = useState(1);
   const [lives, setLives] = useState(3);
   const [flash, setFlash] = useState(null); // {ok, text}
+  const [rewardAwarded, setRewardAwarded] = useState(null);
   const timer = useRef(null);
   const stats = useRef({ hits: 0, waves: 0 });
 
   const start = () => {
     sfx.click();
-    setScore(0); setCombo(1); setLives(3); setSec(GAME_SEC);
+    setScore(0); setCombo(1); setLives(3); setSec(GAME_SEC); setRewardAwarded(null);
     stats.current = { hits: 0, waves: 0 };
     setWave(nextWave(user.level));
     setPhase('play');
@@ -58,8 +60,9 @@ export default function GrammarShooter() {
     if (phase !== 'over') return;
     (async () => {
       const xp = Math.min(60, Math.round(score / 4)), coins = Math.min(30, Math.round(score / 8));
-      const u = await api.earn({ xp, coins }).catch(() => null);
-      if (u) setUser(u);
+      const claim = await claimReward(() => api.earn({ xp, coins }));
+      if (claim.user) setUser(claim.user);
+      setRewardAwarded(claim.awarded);
       if (score > 60) sfx.levelUp();
     })();
   }, [phase]); // eslint-disable-line
@@ -153,7 +156,8 @@ export default function GrammarShooter() {
           <div className="text-4xl">🏁</div>
           <div className="text-2xl font-black mt-1">{t('games.score')}: {score}</div>
           <div className="font-bold text-ink/60 mt-1">🎯 {stats.current.hits}/{stats.current.waves}</div>
-          <div className="chip mt-2">🎁 {t('games.reward')}: ⭐ {Math.min(60, Math.round(score / 4))} · 🪙 {Math.min(30, Math.round(score / 8))}</div>
+          {rewardAwarded === true && <div className="chip mt-2">🎁 {t('games.reward')}: ⭐ {Math.min(60, Math.round(score / 4))} · 🪙 {Math.min(30, Math.round(score / 8))}</div>}
+          {rewardAwarded === false && <p role="status" className="mt-2 text-sm font-semibold text-ink/60">{t('economy.rewardUnavailable')}</p>}
           <div className="flex gap-2 mt-4">
             <button className="btn-primary flex-1" onClick={start}>🔁 {t('games.again')}</button>
             <Link to="/games" className="btn-ghost flex-1">{t('games.back')}</Link>

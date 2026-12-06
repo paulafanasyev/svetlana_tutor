@@ -9,7 +9,7 @@
     "build": "vite build",
     "build:demo": "VITE_PUBLISHED=1 SINGLE=1 vite build --outDir dist-demo",
     "preview": "vite preview",
-    "test": "node --test src/features/math/*.test.js src/features/school/*.test.js src/engine/*.test.js src/ai/*.test.js src/data/*.test.js src/audio/*.test.js && node --test frp-noo-content.test.js",
+    "test": "node --test src/core/*.test.js src/features/math/*.test.js src/features/school/*.test.js src/features/chat/*.test.js src/features/bookstore/*.test.js src/features/buffet/*.test.js src/features/homework/*.test.js src/features/marketplace/*.test.js src/features/staff/*.test.js src/features/talk/*.test.js src/engine/*.test.js src/ai/*.test.js src/data/*.test.js src/audio/*.test.js ../../scripts/offline-service-worker.test.js && node --test frp-noo-content.test.js",
     "cap:sync": "npm run build && npx cap sync",
     "cap:add:android": "npx cap add android",
     "cap:add:ios": "npx cap add ios",
@@ -40,7 +40,7 @@
     "vite-plugin-singlefile": "^2.3.4"
   },
   "overrides": {
-    "tar": "^7.5.22",
+    "tar": "^8.0.2",
     "glob": "^14.0.4",
     "minimatch": "^11.0.5"
   }

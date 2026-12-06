@@ -25,7 +25,7 @@ permissions:
   contents: read
 
 env:
-  NODE_VERSION: '18'
+  NODE_VERSION: '22'
   WEB_DIR: apps/web        # где лежит capacitor.config.json (рядом создаются android/ и ios/)
 
 jobs:
@@ -61,7 +61,7 @@ jobs:
 
       - name: Install web deps & build
         run: |
-          npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
           npm run build
 
       - name: Add & sync Android platform
@@ -167,7 +167,7 @@ jobs:
 
       - name: Install web deps & build
         run: |
-          npm install --legacy-peer-deps
+          npm ci --legacy-peer-deps
           npm run build
 
       # `cap add ios` сам запускает pod install по шаблонному Podfile (target 13.0),

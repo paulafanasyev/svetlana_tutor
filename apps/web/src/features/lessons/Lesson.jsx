@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp, useT, useLocale } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { teacherById } from '../../data/teachers.js';
 import { TOPICS, LEVELS, praise, encourage } from '../../data/index.js';
 import { generateLesson } from '../../engine/tasks.js';
@@ -83,9 +84,9 @@ export default function Lesson() {
     finishing.current = true;
     const correct = results.filter((r) => r.correct).length;
     const xp = correct * 10, coins = 15 + correct * 2;
-    const u = await api.earn({ xp, coins }).catch(() => null);
-    if (u) setUser(u);
-    setReward({ xp, coins, correct, total: tasks.length });
+    const claim = await claimReward(() => api.earn({ xp, coins }));
+    if (claim.user) setUser(claim.user);
+    setReward({ xp, coins, correct, total: tasks.length, awarded: claim.awarded });
     sfx.levelUp(); flash('happy', 6000);
     setPhase('done');
   };
@@ -144,9 +145,10 @@ export default function Lesson() {
         <h1 className="h1 mt-4">🎉 {t('lesson.results.title')}</h1>
         <div className="card p-6 mt-5 grid grid-cols-3 gap-3">
           <div><div className="text-3xl font-black text-primary">{Math.round((reward.correct / reward.total) * 100)}%</div><div className="label">{t('lesson.results.accuracy')}</div></div>
-          <div><div className="text-3xl font-black text-violet-500">+{reward.xp}</div><div className="label">{t('lesson.results.xp')}</div></div>
-          <div><div className="text-3xl font-black text-amber-500">+{reward.coins}</div><div className="label">{t('lesson.results.coins')}</div></div>
+          <div><div className="text-3xl font-black text-violet-500">{reward.awarded ? `+${reward.xp}` : '—'}</div><div className="label">{t('lesson.results.xp')}</div></div>
+          <div><div className="text-3xl font-black text-amber-500">{reward.awarded ? `+${reward.coins}` : '—'}</div><div className="label">{t('lesson.results.coins')}</div></div>
         </div>
+        {!reward.awarded && <p role="status" className="mt-3 text-sm font-semibold text-ink/60">{t('economy.rewardUnavailable')}</p>}
         <div className="flex gap-3 mt-6">
           <button className="btn-primary flex-1" onClick={() => setPhase('setup')}>🔁 {t('lesson.results.again')}</button>
           <Link to="/" className="btn-ghost flex-1">🏠 {t('lesson.results.home')}</Link>

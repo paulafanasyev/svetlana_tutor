@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp, useT, useLocale } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { storage } from '../../core/storage.js';
 import { quest } from '../../data/index.js';
 import { teacherById } from '../../data/teachers.js';
@@ -57,14 +58,16 @@ export default function Quest() {
     if (finalCorrect >= 2) {
       // Replaying a finished chapter is fine, but its reward is paid only once.
       const firstTime = !done.includes(ch.id);
+      let awarded = false;
       if (firstTime) {
         const nd = [...done, ch.id];
         setDone(nd); storage.set(key, nd);
-        const u = await api.earn({ xp: ch.reward.xp, coins: ch.reward.coins }).catch(() => null);
-        if (u) setUser(u);
+        const claim = await claimReward(() => api.earn({ xp: ch.reward.xp, coins: ch.reward.coins }));
+        if (claim.user) setUser(claim.user);
+        awarded = claim.awarded;
       }
       sfx.levelUp();
-      setView({ mode: 'finale', ch, ok: true, rewarded: firstTime });
+      setView({ mode: 'finale', ch, ok: true, rewarded: awarded, rewardUnavailable: firstTime && !awarded });
     } else {
       setView({ mode: 'finale', ch, ok: false });
     }
@@ -93,7 +96,7 @@ export default function Quest() {
                   <div className="label">{t('quest.chapter', { n: i + 1 })} · {pickL(ch.place, locale)}</div>
                   <div className="font-black truncate">{pickL(ch.title, locale)}</div>
                 </div>
-                <div className="chip shrink-0">⭐{ch.reward.xp} 🪙{ch.reward.coins}</div>
+                {api.demo && <div className="chip shrink-0">⭐{ch.reward.xp} 🪙{ch.reward.coins}</div>}
               </button>
             );
           })}
@@ -165,6 +168,7 @@ export default function Quest() {
         {view.ok ? pickL(ch.finale, locale) : `${nCorrect}/${tasks.length} — ${t('games.again')}?`}
       </div>
       {view.ok && view.rewarded && <div className="chip mt-3">🎁 {t('quest.reward')}: ⭐ {ch.reward.xp} · 🪙 {ch.reward.coins}</div>}
+      {view.rewardUnavailable && <p role="status" className="mt-3 text-sm font-semibold text-ink/60">{t('economy.rewardUnavailable')}</p>}
       <div className="flex gap-2 mt-5">
         {!view.ok && <button className="btn-primary flex-1" onClick={() => beginTasks(ch)}>🔁 {t('games.again')}</button>}
         <button className={view.ok ? 'btn-primary flex-1' : 'btn-ghost flex-1'} onClick={() => setView({ mode: 'map' })}>🗺️ {t('quest.continue')}</button>

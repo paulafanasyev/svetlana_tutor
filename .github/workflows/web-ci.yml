@@ -42,8 +42,8 @@ jobs:
           node-version: 20
       - name: Install web dependencies
         working-directory: apps/web
-        run: npm install --no-audit --no-fund --legacy-peer-deps
-      - name: Tests (child safety, chat, shop, tracks, math)
+        run: npm ci --no-audit --no-fund --legacy-peer-deps
+      - name: Tests (all configured web suites)
         working-directory: apps/web
         run: npm test
       - name: Build web app
