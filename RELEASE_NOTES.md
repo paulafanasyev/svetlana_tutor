@@ -30,6 +30,6 @@ https://hyperagent.com/s/VS1PzpQ__L-IazxT_gUHEA — демо-аккаунты: `
 
 ## Release v1.0.1 — Security and reliability update
 
-**Security and reliability update.** Hardens teacher journal/chat isolation, child-safety handling, streamed AI responses, offline caching, reward integrity and official-program sync; fixes school Pairs evaluation/restart behavior; updates CI and dependency checks. Verification on the release candidate: web 331/331 plus 8/8, API 77/77, 9/9 GitHub checks green.
+**Security and reliability update.** Hardens teacher journal/chat isolation, child-safety handling, streamed AI responses, offline caching, reward integrity and official-program sync; fixes school Pairs evaluation/restart behavior; updates CI and dependency checks. Verification on the version-bumped v1.0.1 candidate: web 331/331 plus 8/8, API 77/77, all 10 GitHub checks green.
 
 **Known limitations:** online XP/coin awards remain fail-closed in server mode pending server-side event verification; ConsultantPlus was unavailable during CI (0/123 dynamic sections fetched; embedded materials used), so freshness of those sections was not verified. License inventory is retained but is not full legal clearance of models/media; the repo documents an unresolved Piper/espeak GPL-3.0 runtime question, and the API dependency inventory includes dual-licensed jszip. Build still warns about chunks >4,000 kB. GitHub reported 11 alerts on the current default branch (9 high, 2 moderate); candidate runtime audits pass, but a post-merge scan is needed to confirm the default-branch result.
