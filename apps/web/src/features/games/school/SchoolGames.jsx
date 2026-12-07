@@ -13,6 +13,8 @@ import { ProgressBar, Confetti } from '../../../ui/kit.jsx';
 import { GRADES, ICONS, MODES, subjectsOfGrade, availableTracks } from '../../../data/games/subjects.js';
 import { loadPack } from '../../../data/games/loadPack.js';
 import { makeSchoolGameTaskType } from '../../../data/games/results.js';
+import { claimRewardOnce } from './rewardOnce.js';
+import { createPairsRound, resolveOpenedPair } from './pairsLogic.js';
 
 const readGrade = (k) => { try { const g = Number(JSON.parse(localStorage.getItem(k))); return GRADES.includes(g) ? g : 5; } catch { return 5; } };
 const writeGrade = (k, g) => { try { localStorage.setItem(k, JSON.stringify(g)); } catch { /* full storage */ } };
@@ -53,7 +55,7 @@ async function reward({ user, setUser, score, t }) {
     setUser(u);
   } else if (t) {
     // Surface error to caller — the component shows a toast-like message.
-    return { xp: 0, coins: 0, error: t('sg.rewardError') };
+    return { xp: 0, coins: 0, error: t('economy.rewardUnavailable') };
   }
   return { xp, coins };
 }
@@ -100,6 +102,7 @@ function Battle({ pack, onBack }) {
   const [prize, setPrize] = useState(null);
   const [rewardError, setRewardError] = useState(null);
   const timer = useRef(null);
+  const rewardClaimed = useRef(false);
   const t0 = useRef(Date.now());
   const questionStartedAt = useRef(Date.now());
   const item = qs[n];
@@ -128,11 +131,13 @@ function Battle({ pack, onBack }) {
 
   useEffect(() => {
     if (!over) return;
-    reward({ user: stableUser, setUser: stableSetUser, score: score.you, t }).then((p) => {
-      if (p.error) setRewardError(p.error);
-      else setPrize(p);
+    claimRewardOnce(rewardClaimed, () => {
+      reward({ user: stableUser, setUser: stableSetUser, score: score.you, t }).then((p) => {
+        if (p.error) setRewardError(p.error);
+        else setPrize(p);
+      });
+      if (score.you > score.ai) sfx.levelUp();
     });
-    if (score.you > score.ai) sfx.levelUp();
   }, [over, score.you, score.ai, stableUser, stableSetUser, t]);
 
   const pick = useCallback((o) => {
@@ -145,7 +150,7 @@ function Battle({ pack, onBack }) {
   }, [picked, stableUser, stablePack, item, flash]);
 
   const next = useCallback(() => { setPicked(null); setAi(0); setN(n + 1); questionStartedAt.current = Date.now(); }, [n]);
-  const again = useCallback(() => { setQs(shuffle(pack.quiz).slice(0, ROUNDS)); setN(0); setPicked(null); setAi(0); setScore({ you: 0, ai: 0 }); setPrize(null); setRewardError(null); t0.current = Date.now(); questionStartedAt.current = Date.now(); }, [pack]);
+  const again = useCallback(() => { rewardClaimed.current = false; setQs(shuffle(pack.quiz).slice(0, ROUNDS)); setN(0); setPicked(null); setAi(0); setScore({ you: 0, ai: 0 }); setPrize(null); setRewardError(null); t0.current = Date.now(); questionStartedAt.current = Date.now(); }, [pack]);
 
   const won = score.you > score.ai;
   const finishTitle = won ? t('sg.battle.victory') : score.you === score.ai ? t('sg.battle.draw') : t('sg.battle.teacherWon', { name: stableTeacher.name });
@@ -193,6 +198,7 @@ function Quest({ pack, onBack }) {
   const [rewardError, setRewardError] = useState(null);
   const t0 = useRef(Date.now());
   const questionStartedAt = useRef(Date.now());
+  const rewardClaimed = useRef(false);
   const lost = lives <= 0 && picked == null;
   const over = n >= qs.length || lost;
 
@@ -202,11 +208,13 @@ function Quest({ pack, onBack }) {
 
   useEffect(() => {
     if (!over) return;
-    reward({ user: stableUser, setUser: stableSetUser, score: ok, t }).then((p) => {
-      if (p.error) setRewardError(p.error);
-      else setPrize(p);
+    claimRewardOnce(rewardClaimed, () => {
+      reward({ user: stableUser, setUser: stableSetUser, score: ok, t }).then((p) => {
+        if (p.error) setRewardError(p.error);
+        else setPrize(p);
+      });
+      if (!lost) sfx.levelUp();
     });
-    if (!lost) sfx.levelUp();
   }, [over, ok, lost, stableUser, stableSetUser, t]);
 
   const pick = useCallback((o) => {
@@ -217,7 +225,7 @@ function Quest({ pack, onBack }) {
   }, [picked, stableUser, stablePack, qs, n]);
 
   const next = useCallback(() => { setPicked(null); if (lives > 0) setN(n + 1); questionStartedAt.current = Date.now(); }, [n, lives]);
-  const again = useCallback(() => { setQs(shuffle(pack.quiz).slice(0, STEPS)); setN(0); setLives(3); setOk(0); setPicked(null); setPrize(null); setRewardError(null); t0.current = Date.now(); questionStartedAt.current = Date.now(); }, [pack]);
+  const again = useCallback(() => { rewardClaimed.current = false; setQs(shuffle(pack.quiz).slice(0, STEPS)); setN(0); setLives(3); setOk(0); setPicked(null); setPrize(null); setRewardError(null); t0.current = Date.now(); questionStartedAt.current = Date.now(); }, [pack]);
 
   return (
     <div className="space-y-4">
@@ -240,25 +248,17 @@ function Quest({ pack, onBack }) {
   );
 }
 
-const MAX_PAIRS = 6;
-
-function buildDeck(pairs) {
-  return shuffle(shuffle(pairs).slice(0, MAX_PAIRS).flatMap((p) => [
-    { key: p.id + 't', pair: p.id, text: p.term, side: 't' },
-    { key: p.id + 'm', pair: p.id, text: p.meaning, side: 'm' },
-  ]));
-}
-
 function Pairs({ pack, onBack }) {
   const { user, setUser } = useApp();
   const t = useT();
-  const [deck, setDeck] = useState(() => buildDeck(pack.pairs));
+  const [deck, setDeck] = useState(() => createPairsRound(pack.pairs).deck);
   const [open, setOpen] = useState([]);
   const [matched, setMatched] = useState([]);
   const [moves, setMoves] = useState(0);
   const [prize, setPrize] = useState(null);
   const [rewardError, setRewardError] = useState(null);
   const lock = useRef(false);
+  const rewardClaimed = useRef(false);
   const t0 = useRef(Date.now());
   const firstFlipAt = useRef(Date.now());
   const total = deck.length / 2;
@@ -270,10 +270,12 @@ function Pairs({ pack, onBack }) {
 
   useEffect(() => {
     if (!done) return;
-    sfx.levelUp();
-    reward({ user: stableUser, setUser: stableSetUser, score: Math.max(1, total * 2 - moves + 2), t }).then((p) => {
-      if (p.error) setRewardError(p.error);
-      else setPrize(p);
+    claimRewardOnce(rewardClaimed, () => {
+      sfx.levelUp();
+      reward({ user: stableUser, setUser: stableSetUser, score: Math.max(1, total * 2 - moves + 2), t }).then((p) => {
+        if (p.error) setRewardError(p.error);
+        else setPrize(p);
+      });
     });
   }, [done, total, moves, stableUser, stableSetUser, t]);
 
@@ -285,14 +287,26 @@ function Pairs({ pack, onBack }) {
     if (now.length < 2) { firstFlipAt.current = Date.now(); return; }
     lock.current = true;
     setMoves((m) => m + 1);
-    [a, b] = now.map((k) => deck.find((x) => x.key === k));
-    const isMatch = a.pair === b.pair && a.side !== b.side;
+    const turn = resolveOpenedPair(deck, now);
+    if (!turn) { setOpen([]); lock.current = false; return; }
+    const { first: a, second: b, isMatch } = turn;
     recordSchoolGameAnswer({ user: stableUser, pack: stablePack, mode: 'pairs', topic: isMatch ? (a.side === 't' ? a.text : b.text) : ('Ошибочное сопоставление: ' + a.text + ' / ' + b.text), correct: isMatch, durationMs: Date.now() - firstFlipAt.current });
     if (isMatch) setTimeout(() => { sfx.match(); setMatched((m) => [...m, a.pair]); setOpen([]); lock.current = false; }, 350);
     else setTimeout(() => { sfx.wrong(); setOpen([]); lock.current = false; }, 900);
   }, [done, open, matched, deck, stableUser, stablePack]);
 
-  const again = useCallback(() => { setDeck(buildDeck(pack.pairs)); setOpen([]); setMatchMatched([]); setMoves(0); setPrize(null); setRewardError(null); lock.current = false; t0.current = Date.now(); }, [pack]);
+  const again = useCallback(() => {
+    const round = createPairsRound(pack.pairs);
+    rewardClaimed.current = false;
+    setDeck(round.deck);
+    setOpen(round.open);
+    setMatched(round.matched);
+    setMoves(round.moves);
+    setPrize(null);
+    setRewardError(null);
+    lock.current = false;
+    t0.current = Date.now();
+  }, [pack]);
 
   return (
     <div className="space-y-4">
@@ -331,6 +345,7 @@ function Memory({ pack, onBack }) {
   const [prize, setPrize] = useState(null);
   const [rewardError, setRewardError] = useState(null);
   const questionStartedAt = useRef(Date.now());
+  const rewardClaimed = useRef(false);
   const over = phase === 'recall' && testN >= testItems.length;
   const item = testItems[testN];
 
@@ -339,9 +354,11 @@ function Memory({ pack, onBack }) {
 
   useEffect(() => {
     if (!over) return;
-    reward({ user: stableUser, setUser: stableSetUser, score: ok, t }).then((p) => {
-      if (p.error) setRewardError(p.error);
-      else setPrize(p);
+    claimRewardOnce(rewardClaimed, () => {
+      reward({ user: stableUser, setUser: stableSetUser, score: ok, t }).then((p) => {
+        if (p.error) setRewardError(p.error);
+        else setPrize(p);
+      });
     });
   }, [over, ok, stableUser, stableSetUser, t]);
 
@@ -366,6 +383,7 @@ function Memory({ pack, onBack }) {
   }, [testN, testItems]);
 
   const again = useCallback(() => {
+    rewardClaimed.current = false;
     setItems(shuffle(pack.quiz).slice(0, Math.min(5, pack.quiz.length)));
     setTestItems([]);
     setPhase('study');

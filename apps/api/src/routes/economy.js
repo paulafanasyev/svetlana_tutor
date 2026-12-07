@@ -10,27 +10,11 @@ const router = Router();
 
 router.use(requireAuth);
 
-// Server-side caps prevent a compromised/modified client from awarding
-// itself unlimited currency via this endpoint: per call and per user per day.
+// Bounds reject malformed legacy claims, but cannot establish that a learning
+// event happened. Until the server owns verifiable completions, /earn fails
+// closed instead of trusting client-selected amounts.
 const MAX_XP_PER_CALL = 200;
 const MAX_COINS_PER_CALL = 100;
-export const MAX_XP_PER_DAY = 3000;
-export const MAX_COINS_PER_DAY = 1500;
-
-// userId -> { day, xp, coins }. In-memory is enough for the single-instance
-// self-hosted deployment; use a shared store if the API is ever scaled out.
-const earnedToday = new Map();
-function dayKey() { return new Date().toISOString().slice(0, 10); }
-function budgetFor(userId) {
-  const day = dayKey();
-  let b = earnedToday.get(userId);
-  if (!b || b.day !== day) { b = { day, xp: 0, coins: 0 }; earnedToday.set(userId, b); }
-  if (earnedToday.size > 50_000) {
-    for (const [k, v] of earnedToday) if (v.day !== day) earnedToday.delete(k);
-  }
-  return b;
-}
-export function _resetEarnBudgets() { earnedToday.clear(); }
 
 const earnSchema = z.object({
   xp: z.number().int().min(0).max(MAX_XP_PER_CALL),
@@ -38,26 +22,8 @@ const earnSchema = z.object({
 });
 
 // POST /api/economy/earn
-router.post('/earn', validate({ body: earnSchema }), async (req, res, next) => {
-  try {
-    const budget = budgetFor(req.user.id);
-    const xp = Math.max(0, Math.min(req.body.xp, MAX_XP_PER_DAY - budget.xp));
-    const coins = Math.max(0, Math.min(req.body.coins, MAX_COINS_PER_DAY - budget.coins));
-    budget.xp += xp;
-    budget.coins += coins;
-
-    const updated = await prisma.user.update({
-      where: { id: req.user.id },
-      data: {
-        xp: { increment: xp },
-        coins: { increment: coins },
-      },
-    });
-
-    res.json({ xp: updated.xp, coins: updated.coins, capped: xp < req.body.xp || coins < req.body.coins });
-  } catch (err) {
-    next(err);
-  }
+router.post('/earn', validate({ body: earnSchema }), (req, res) => {
+  res.status(403).json({ error: 'Unverified earnings are disabled' });
 });
 
 // `price` may still be sent by older clients; it is ignored. The price always comes from src/lib/catalog.js.

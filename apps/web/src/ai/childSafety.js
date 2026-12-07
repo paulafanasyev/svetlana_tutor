@@ -41,6 +41,10 @@ const CRISIS = [
   // en
   /\bkill(ing)? myself\b/, /\bsuicid/, /\bwant to die\b/, /\bdon'?t want to live\b/, /\bself[- ]?harm/, /\bcut(ting)? myself\b/, /\bhurt(ing)? myself\b/,
   /\b(someone|he|she|they|my (dad|mom|mum|father|mother|stepfather|teacher)) (hits|beats|hurts|touches|abuses) me\b/, /\bi am (being )?(abused|bullied)\b/, /\bi'?m (being )?(abused|bullied)\b/,
+  /\b(someone|he|she|they|my (teacher|dad|mom|mum|father|mother|stepfather)) (is |was |has been |keeps? )?(sexually )?(abusing|assaulting|harassing|molesting) me\b/,
+  /\b(my (teacher|dad|mom|mum|father|mother|stepfather)|someone|he|she|they) (has |had )?(touched|touches) me (inappropriately|sexually|where i (don't|do not) want)\b/,
+  /\b(someone|my (teacher|dad|mom|mum|father|mother|stepfather)|he|she|they) (keeps? )?making sexual (comments|remarks|jokes|messages) (to|about) me\b/,
+  /\bi(?: am|'m) (being )?(sexually )?(abused|assaulted|harassed|molested)\b/,
   /\bkms\b/, /\bunalive\b/, /\bend (it all|my life)\b/, /\bkill me\b/,
   // vi
   /tự tử/, /muốn chết/, /không muốn sống/, /tự làm hại/, /bị (đánh đập|xâm hại|bắt nạt)/,

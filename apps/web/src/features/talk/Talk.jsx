@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useApp, useT, useLocale } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { teacherById } from '../../data/teachers.js';
 import { scenarios } from '../../data/index.js';
 import { createScenarioSession, createFreeChat } from '../../engine/conversation.js';
@@ -11,6 +12,7 @@ import { stt } from '../../audio/stt.js';
 import { sfx } from '../../audio/sfx.js';
 import { Confetti } from '../../ui/kit.jsx';
 import { useAI } from '../../ai/useAI.js';
+import { createSafeAssistantStream } from './safeAssistantStream.js';
 
 const MODE_COPY = { en: { local: 'AI: local model', basic: 'AI: basic mode', mic: 'Microphone error — type instead.' }, ru: { local: 'AI: локальная модель', basic: 'AI: базовый режим', mic: 'Ошибка микрофона — напиши ответ.' } };
 // A free-chat turn counts toward the reward only if it is a real English sentence (3+ words) and not a repeat.
@@ -72,8 +74,9 @@ export default function Talk() {
     finishing.current = true;
     const steps = okSteps.current, xp = Math.min(60, steps * 8), coins = steps > 0 ? 8 + steps * 2 : 0;
     if (say && sessionRef.current?.farewell) teacherSay(sessionRef.current.farewell());
-    const u = await api.earn({ xp, coins }).catch(() => null); if (u) setUser(u);
-    setDoneInfo({ steps, xp, coins }); if (steps > 2) sfx.levelUp();
+    const claim = await claimReward(() => api.earn({ xp, coins }));
+    if (claim.user) setUser(claim.user);
+    setDoneInfo({ steps, xp, coins, awarded: claim.awarded }); if (steps > 2) sfx.levelUp();
   };
   const addStreamingBubble = () => {
     const id = `ai-${Date.now()}-${Math.random()}`;
@@ -82,10 +85,10 @@ export default function Talk() {
   };
   const updateBubble = (id, text) => setMessages((items) => items.map((item) => item.id === id ? { ...item, text } : item));
   const askTeacher = async (text, context = {}) => {
-    const bubbleId = addStreamingBubble(); let streamed = '';
-    const result = await ai.runTask('tutor_reply', { text, history: messages.slice(-8).map((item) => ({ role: item.who === 's' ? 'user' : 'assistant', content: item.text })), scenario: mode?.s?.title?.en || mode?.s?.id || 'free conversation' }, { locale, level: user.level, teacher, fallbackSession: sessionRef.current, ...context, onToken: (token) => { streamed += token; updateBubble(bubbleId, streamed); } });
-    const finalText = result.data?.text || streamed;
-    updateBubble(bubbleId, finalText);
+    const bubbleId = addStreamingBubble();
+    const safeStream = createSafeAssistantStream((safeText) => updateBubble(bubbleId, safeText), locale);
+    const result = await ai.runTask('tutor_reply', { text, history: messages.slice(-8).map((item) => ({ role: item.who === 's' ? 'user' : 'assistant', content: item.text })), scenario: mode?.s?.title?.en || mode?.s?.id || 'free conversation' }, { locale, level: user.level, teacher, fallbackSession: sessionRef.current, ...context, onToken: safeStream.onToken });
+    const finalText = safeStream.finish(result.data?.text || '');
     tts.speak(finalText, teacher, { onStart: () => setTalking(true), onEnd: () => setTalking(false), lang: voiceLang(finalText) });
     return result;
   };
@@ -143,7 +146,7 @@ export default function Talk() {
       {doneInfo && <Confetti burst={doneInfo.steps > 2} />}
       <div className="flex items-center gap-3 mb-3"><button className="text-2xl min-w-[44px] min-h-[44px]" aria-label={t('common.back')} onClick={() => { finish(false); setMode(null); }}>←</button><div className="font-black truncate">{scenario ? `${scenario.emoji} ${pickL(scenario.title, locale)}` : '🗨️ ' + t('talk.free')}</div>{scenario && !doneInfo && <span className="chip ml-auto">{t('talk.step', { n: Math.min(session.index + 1, session.total), total: session.total })}</span>}{!scenario && !doneInfo && <button className="btn-ghost !py-1.5 !px-3 text-sm ml-auto" onClick={() => finish(true)}>🏁 {t('talk.exit')}</button>}</div>
       <div className="flex items-center gap-2 mb-2"><span className="chip text-xs">{ai.ready ? copy.local : copy.basic}</span>{voiceError && <span className="text-xs font-bold text-rose-600">{voiceError}</span>}</div>
-      <div className="flex-1 min-h-0 grid grid-cols-[92px_1fr] md:grid-cols-[150px_1fr] gap-4"><div className="sticky top-0"><Avatar teacher={teacher} talking={talking} emotion={emotion} frame={user.frame} /></div><div ref={logRef} className="overflow-y-auto pr-1 space-y-2.5 pb-2">{messages.map((m, i) => m.who === 'fix' ? <div key={m.id || i} className="anim-bubble mx-auto max-w-[90%] text-center text-sm font-bold bg-amber-100 text-amber-800 rounded-2xl px-4 py-2">✏️ {m.text}<div className="text-xs font-semibold mt-0.5">{m.tip}</div></div> : <div key={m.id || i} className={`anim-bubble max-w-[85%] rounded-2xl px-4 py-2.5 font-semibold leading-snug ${m.who === 't' ? 'bg-surface border border-black/5 shadow-sm' : 'ml-auto text-white'}`} style={m.who === 's' ? { background: 'linear-gradient(135deg, rgb(var(--c-primary)), rgb(var(--c-primary2)))' } : {}}>{m.text}</div>)}{doneInfo && <div className="card p-5 text-center anim-pop"><div className="text-3xl">🏆</div><div className="font-black text-lg">{t('talk.done.title')}</div><div className="mt-1 font-bold text-ink/60 text-sm">{t('talk.done.steps')}: {doneInfo.steps} · ⭐ +{doneInfo.xp} · 🪙 +{doneInfo.coins}</div><button className="btn-primary mt-3" onClick={() => setMode(null)}>{t('common.back')}</button></div>}</div></div>
+      <div className="flex-1 min-h-0 grid grid-cols-[92px_1fr] md:grid-cols-[150px_1fr] gap-4"><div className="sticky top-0"><Avatar teacher={teacher} talking={talking} emotion={emotion} frame={user.frame} /></div><div ref={logRef} className="overflow-y-auto pr-1 space-y-2.5 pb-2">{messages.map((m, i) => m.who === 'fix' ? <div key={m.id || i} className="anim-bubble mx-auto max-w-[90%] text-center text-sm font-bold bg-amber-100 text-amber-800 rounded-2xl px-4 py-2">✏️ {m.text}<div className="text-xs font-semibold mt-0.5">{m.tip}</div></div> : <div key={m.id || i} className={`anim-bubble max-w-[85%] rounded-2xl px-4 py-2.5 font-semibold leading-snug ${m.who === 't' ? 'bg-surface border border-black/5 shadow-sm' : 'ml-auto text-white'}`} style={m.who === 's' ? { background: 'linear-gradient(135deg, rgb(var(--c-primary)), rgb(var(--c-primary2)))' } : {}}>{m.text}</div>)}{doneInfo && <div className="card p-5 text-center anim-pop"><div className="text-3xl">🏆</div><div className="font-black text-lg">{t('talk.done.title')}</div><div className="mt-1 font-bold text-ink/60 text-sm">{t('talk.done.steps')}: {doneInfo.steps}{doneInfo.awarded ? ` · ⭐ +${doneInfo.xp} · 🪙 +${doneInfo.coins}` : ''}</div>{!doneInfo.awarded && <p role="status" className="mt-2 text-sm font-semibold text-ink/60">{t('economy.rewardUnavailable')}</p>}<button className="btn-primary mt-3" onClick={() => setMode(null)}>{t('common.back')}</button></div>}</div></div>
       {!doneInfo && <div className="mt-3 space-y-2">{scenario && session.step && <div className="text-center"><span className="chip text-xs">💡 {t('talk.hint')}: {pickL(session.step.hint, locale)}</span></div>}<div className="flex gap-2">{stt.supported && <button onClick={toggleMic} aria-label={listening ? 'Stop' : 'Microphone'} className={`w-14 h-14 rounded-2xl text-2xl flex items-center justify-center shadow-lg shrink-0 transition ${listening ? 'bg-rose-500 text-white animate-pulse' : 'btn-primary !p-0'}`}>{listening ? '⏹' : '🎤'}</button>}<input className="input flex-1" placeholder={listening ? t('task.speaking.listening') : t('talk.typed.placeholder')} value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && submit()} /><button className="btn-primary shrink-0" aria-label="Send" onClick={() => submit()} disabled={!input.trim() || talking}>➤</button></div></div>}
     </div>
   );

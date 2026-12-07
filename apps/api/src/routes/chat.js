@@ -203,6 +203,12 @@ router.post('/rooms/:roomId/members', requireRole('TEACHER', 'ADMIN'), validate(
     const exists = room.members.some((m) => m.userId === userId);
     if (exists) return res.status(400).json({ error: 'Already a member' });
 
+    const targetUser = await prisma.user.findUnique({ where: { id: userId } });
+    if (!targetUser) return res.status(404).json({ error: 'User not found' });
+    if (role === 'TEACHER' && targetUser.schoolId !== room.schoolId) {
+      return res.status(403).json({ error: 'Forbidden' });
+    }
+
     await prisma.chatMember.create({ data: { roomId, userId } });
     res.status(201).json({ success: true });
   } catch (err) { next(err); }

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useApp, useT, useLocale } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { pickL } from '../../i18n/index.js';
 import { sfx } from '../../audio/sfx.js';
 import { COURSES } from '../../data/courses.js';
@@ -163,19 +164,23 @@ function Unit({ unit, rewardable, onBack, onComplete, onNext }) {
   const [score, setScore] = useState(0);
   const [locked, setLocked] = useState(false);
   const [finished, setFinished] = useState(false);
+  const [rewardUnavailable, setRewardUnavailable] = useState(false);
 
   const answer = async (opt, q) => {
     if (locked) return; setLocked(true);
     if (opt.w === q.item.w) {
       setScore((s) => s + 1); sfx.correct?.();
-      if (rewardable) { try { const u = await api.earn({ xp: 5, coins: 2 }); if (u) setUser(u); } catch {} }
+      if (rewardable) {
+        const claim = await claimReward(() => api.earn({ xp: 5, coins: 2 }));
+        if (claim.user) setUser(claim.user); else setRewardUnavailable(true);
+      }
     } else sfx.wrong?.();
     setTimeout(() => {
       if (qi + 1 >= quiz.length) { setFinished(true); onComplete?.(); sfx.levelUp?.(); }
       else { setQi(qi + 1); setLocked(false); }
     }, 600);
   };
-  const restartQuiz = () => { setQi(0); setScore(0); setLocked(false); setFinished(false); };
+  const restartQuiz = () => { setQi(0); setScore(0); setLocked(false); setFinished(false); setRewardUnavailable(false); };
 
   const TABS = [
     { id: 'words', label: t('courses.words'), icon: '🔤' },
@@ -237,6 +242,7 @@ function Unit({ unit, rewardable, onBack, onComplete, onNext }) {
               <div className="text-5xl">{score >= Math.ceil(quiz.length * 0.8) ? '🏆' : '🎉'}</div>
               <div className="h2 mt-2">{score} / {quiz.length}</div>
               <p className="font-semibold text-ink/55 mt-1">✓ {t('courses.completed')}</p>
+              {rewardUnavailable && <p role="status" className="mt-2 text-sm font-semibold text-ink/60">{t('economy.rewardUnavailable')}</p>}
               <div className="flex gap-2 mt-4">
                 <button className="btn-ghost flex-1" onClick={restartQuiz}>↻ {t('courses.review')}</button>
                 {onNext && <button className="btn-primary flex-1" onClick={onNext}>{t('courses.next')} →</button>}

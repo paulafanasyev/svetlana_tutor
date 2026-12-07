@@ -1,15 +1,14 @@
 name: API Tests
 
-# Запускает vitest-набор бэкенда (apps/api), включая RBAC-тесты кабинетов
-# (teacher / journal / parent) на in-memory fake Prisma — без живой БД.
-# npm в GitHub-раннерах доступен (в песочнице агента он заблокирован),
-# поэтому реальный прогон тестов происходит здесь.
+# Запускает vitest-набор бэкенда (apps/api). Fake-backed tests используют
+# in-memory Prisma, а chat.test.js проверяет настоящий Prisma client на
+# отдельном одноразовом PostgreSQL service.
 
 on:
   push:
     paths: ['apps/api/**', '.github/workflows/api-tests.yml']
   pull_request:
-    paths: ['apps/api/**']
+    paths: ['apps/api/**', '.github/workflows/api-tests.yml']
   workflow_dispatch:
 
 permissions:
@@ -19,27 +18,41 @@ jobs:
   api:
     name: apps/api · vitest
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: api_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d api_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://postgres:ci-test-password@localhost:5432/api_test
     defaults:
       run:
         working-directory: apps/api
     steps:
       - uses: actions/checkout@v4
 
-      - name: Setup Node 18
+      - name: Setup Node 22
         uses: actions/setup-node@v4
         with:
-          node-version: '18'
+          node-version: '22'
 
       - name: Install deps
-        run: npm install
+        run: npm ci
 
       - name: Generate Prisma client
         run: npx prisma generate
-        env:
-          # generate reads the schema (which references env("DATABASE_URL"));
-          # a dummy value is enough — no DB connection is made and tests swap
-          # in the in-memory fake before any route touches Prisma.
-          DATABASE_URL: postgresql://user:pass@localhost:5432/testdb
+
+      - name: Prepare disposable test database
+        run: npx prisma db push --skip-generate
 
       - name: Run tests
         run: npm test

@@ -129,7 +129,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k.startsWith('offline-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
@@ -147,6 +147,11 @@ self.addEventListener('fetch', (event) => {
       }));
       return;
     }
+  }
+  // Never persist server-backed API responses or requests carrying credentials.
+  // Offline content is embedded in the package, not stored from private endpoints.
+  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/') || event.request.headers.has('Authorization')) {
+    return;
   }
   // Cache-first for static assets, network-first for the rest
   event.respondWith(

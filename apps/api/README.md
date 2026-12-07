@@ -78,12 +78,12 @@ verification and off-site-copy checklist.
 
 ## Tests
 
-The test suite runs **without any live database**. `src/lib/prisma.js`
-exposes a `setPrismaForTests()` hook that swaps the Prisma client for an
-in-memory fake (`tests/helpers/fakePrisma.js`) implementing the subset of the
-Prisma Client API the routes use (findUnique/findFirst/findMany/create/
-update/upsert/delete/$transaction). Route code is unaware of the swap — it
-always imports `{ prisma }` from `src/lib/prisma.js` normally.
+Most route tests use `src/lib/prisma.js`'s `setPrismaForTests()` hook and the
+in-memory fake (`tests/helpers/fakePrisma.js`). `tests/chat.test.js` deliberately
+uses a real Prisma client and needs a disposable PostgreSQL database. CI starts
+PostgreSQL, sets `DATABASE_URL`, and runs `npx prisma db push --skip-generate`
+before the test suite. For a local full run, start a disposable PostgreSQL
+instance and set `DATABASE_URL` to it; never point tests at production data.
 
 ```bash
 npm test          # runs the full vitest + supertest suite once
@@ -108,7 +108,7 @@ the caller's JWT to carry `role: ADMIN`.
 | GET | `/api/me/summary` | user | `{ xp, coins, accuracy, totalAttempts, correctAttempts }` |
 | POST | `/api/progress/attempt` | user | Record `{ taskType, topic, level, correct, durationMs }` |
 | GET | `/api/progress/stats` | user | Accuracy by taskType/topic + 30-day xp timeline (per day: `xp`, `attempts`, `correct`) |
-| POST | `/api/economy/earn` | user | `{ xp, coins }`, server-capped at 200 xp / 100 coins per call |
+| POST | `/api/economy/earn` | user | Fail-closed with `403` (`Unverified earnings are disabled`) until the server can verify completed learning activities; client-selected XP/coin amounts are never credited |
 | POST | `/api/economy/spend` | user | `{ itemType, itemId, price }`, transactional, 400 if insufficient coins |
 | GET | `/api/economy/unlocks` | user | List the caller's unlocked items |
 | GET | `/api/admin/users` | admin | `?search=&page=&pageSize=` paginated user list |

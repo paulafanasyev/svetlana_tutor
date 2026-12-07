@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useApp, useT } from '../../core/store.js';
 import { api } from '../../core/api.js';
+import { claimReward } from '../../core/rewardClaim.js';
 import { teacherById } from '../../data/teachers.js';
 import { grammar, shuffle, pickOne, praise, encourage } from '../../data/index.js';
 import Avatar, { useEmotion } from '../../avatar/Avatar.jsx';
@@ -25,6 +26,7 @@ export default function WordBattle() {
   const [talking, setTalking] = useState(false);
   const [emotion, flash] = useEmotion();
   const [roundMsg, setRoundMsg] = useState(null);
+  const [rewardAwarded, setRewardAwarded] = useState(null);
   const timer = useRef(null);
 
   const newRound = (rn) => {
@@ -65,8 +67,9 @@ export default function WordBattle() {
       const finalYou = score.you, finalAi = score.ai;
       const won = finalYou > finalAi;
       const xp = won ? 40 : 12, coins = won ? 25 : 6;
-      const u = await api.earn({ xp, coins }).catch(() => null);
-      if (u) setUser(u);
+      const claim = await claimReward(() => api.earn({ xp, coins }));
+      if (claim.user) setUser(claim.user);
+      setRewardAwarded(claim.awarded);
       if (won) sfx.levelUp();
       setPhase('over');
     })();
@@ -98,7 +101,7 @@ export default function WordBattle() {
           <div className="w-36 mx-auto"><Avatar teacher={teacher} emotion="happy" /></div>
           <p className="font-bold text-lg mt-3">{t('games.wordbattle.desc')}</p>
           <div className="mt-2 font-black text-2xl">{t('games.you')} 🆚 {teacher.name}</div>
-          <button className="btn-primary mt-5 w-full" onClick={() => { setScore({ you: 0, ai: 0 }); setRound(1); newRound(1); }}>▶️ {t('games.start')}</button>
+          <button className="btn-primary mt-5 w-full" onClick={() => { setRewardAwarded(null); setScore({ you: 0, ai: 0 }); setRound(1); newRound(1); }}>▶️ {t('games.start')}</button>
         </div>
       )}
 
@@ -148,7 +151,8 @@ export default function WordBattle() {
               <div className="text-4xl">{won ? '🏆' : '🤝'}</div>
               <div className="text-2xl font-black mt-1">{won ? t('games.win') : score.you === score.ai ? t('games.draw') : t('games.lose', { name: teacher.name })}</div>
               <div className="font-black text-lg mt-2">{score.you} : {score.ai}</div>
-              <div className="chip mt-2">🎁 {t('games.reward')}: ⭐ {won ? 40 : 12} · 🪙 {won ? 25 : 6}</div>
+                {rewardAwarded === true && <div className="chip mt-2">🎁 {t('games.reward')}: ⭐ {won ? 40 : 12} · 🪙 {won ? 25 : 6}</div>}
+                {rewardAwarded === false && <p role="status" className="mt-2 text-sm font-semibold text-ink/60">{t('economy.rewardUnavailable')}</p>}
               <div className="flex gap-2 mt-4">
                 <button className="btn-primary flex-1" onClick={() => setPhase('intro')}>🔁 {t('games.again')}</button>
                 <Link to="/games" className="btn-ghost flex-1">{t('games.back')}</Link>

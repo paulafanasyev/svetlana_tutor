@@ -10,6 +10,7 @@ on:
       - '.github/workflows/school-materials-sync.yml'
       - 'scripts/school_materials_*'
       - 'scripts/sync_official_*.py'
+      - 'scripts/test_sync_official_federal_programs.py'
       - 'apps/web/src/data/schoolMaterials.test.js'
   workflow_dispatch:
     inputs:
@@ -55,6 +56,9 @@ jobs:
 
       - name: Import JSON from backup branch and seed PDF cache
         run: bash scripts/school_materials_import.sh
+
+      - name: Test official federal-program sync failure behavior
+        run: python -m unittest discover -s scripts -p 'test_sync_official_federal_programs.py'
 
       - name: Download PDFs into the release cache (single pass)
         run: |

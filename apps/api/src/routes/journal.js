@@ -48,6 +48,14 @@ router.get('/', validate({ query: listQuery }), async (req, res, next) => {
       const myStudentIds = [...new Set(classes.flatMap((c) => c.enrollments.map((e) => e.studentId)))];
       if (where.classId && !myClassIds.includes(where.classId)) return res.status(403).json({ error: 'Forbidden' });
       if (where.studentId && !myStudentIds.includes(where.studentId)) return res.status(403).json({ error: 'Forbidden' });
+      // Scope entries to the teacher's classes. Keep legacy standalone entries
+      // visible only to the teacher who created them.
+      if (!where.classId) {
+        where.OR = [
+          { classId: { in: myClassIds } },
+          { classId: null, teacherId: req.user.id },
+        ];
+      }
       // Only students of this teacher, even inside a class filter.
       if (!where.studentId) where.studentId = { in: myStudentIds };
     } // ADMIN: unrestricted

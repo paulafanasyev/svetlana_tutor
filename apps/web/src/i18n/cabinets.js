@@ -172,6 +172,7 @@ export default {
     'sg.englishGames': '🔤 Игры по английскому',
     'sg.leaveConfirm': 'Вы уверены? Прогресс игры будет потерян.',
     'sg.rewardError': 'Не удалось получить награду. Попробуйте ещё раз.',
+    'economy.rewardUnavailable': 'Награды XP и монеты временно недоступны.',
 
     // Battle mode
     'sg.battle.name': 'Битва', 'sg.battle.desc': 'Кто быстрее ответит: ты или учитель?',
@@ -387,6 +388,7 @@ export default {
     'sg.englishGames': '🔤 English games',
     'sg.leaveConfirm': 'Are you sure? Your game progress will be lost.',
     'sg.rewardError': 'Could not claim reward. Please try again.',
+    'economy.rewardUnavailable': 'XP and coin rewards are temporarily unavailable.',
 
     // Battle mode
     'sg.battle.name': 'Battle', 'sg.battle.desc': 'Who answers first — you or the teacher?',
