@@ -54,6 +54,17 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          # setup-android@v3 feeds 10 "y" answers; this runner still reported 7 agreements pending.
+          # Keep sdkmanager last so its exit status determines whether acceptance succeeded.
+          set +o pipefail
+          yes | sdkmanager --licenses
 
       - name: Install SDK packages
         run: |
