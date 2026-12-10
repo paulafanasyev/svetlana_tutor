@@ -5,7 +5,7 @@ Workflow: [`.github/workflows/mobile-build.yml`](../.github/workflows/mobile-bui
 
 ## Что собирается
 
-| Условие | Android (ubuntu-latest) | iOS (macos-14) |
+| Условие | Android (ubuntu-latest) | iOS (macos-15, Apple Silicon) |
 |---|---|---|
 | **Без секретов** (работает сразу) | `app-debug.apk` | Неподписанный `.xcarchive` (проверка компиляции) |
 | **С секретами подписи** | `app-release.apk` + `app-release.aab` (подписаны) | Подписанный IPA (+ опционально загрузка в TestFlight) |
@@ -17,7 +17,7 @@ Workflow: [`.github/workflows/mobile-build.yml`](../.github/workflows/mobile-bui
 - **На теге релиза:** `git tag v1.0.0 && git push --tags`.
 - Сборка на каждый push в `main` отключена по умолчанию (macOS-минуты дороже ~в 10×). Включается раскомментированием `branches: [main]` в workflow.
 
-Ключевая деталь: нативные папки `android/` и `ios/` **не хранятся в репозитории** — они создаются на каждом запуске (`npx cap add` + `cap sync`), поэтому сборка полностью воспроизводима и не «тухнет».
+Ключевая деталь: нативные папки `android/` и `ios/` **не хранятся в репозитории** — они создаются на каждом запуске (`npx cap add` + `cap sync`), поэтому сборка полностью воспроизводима и не «тухнет». Перед генерацией платформ workflow применяет проверяемую совместимость Capacitor 6 с named API `tar.extract`; версия `tar` закреплена на security-fixed `7.5.x`.
 
 ---
 
@@ -62,7 +62,7 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | tr -d '\n' | pbcopy    # macOS
 
 ### Авто-загрузка в TestFlight (необязательно)
 Добавьте **переменную** (не секрет): Settings → Variables → `UPLOAD_TO_TESTFLIGHT = true`.
-Тогда после экспорта IPA автоматически заливается в TestFlight тем же API-ключом.
+Тогда после экспорта IPA автоматически загружается в TestFlight тем же API-ключом только при push release-тега. Ручной `workflow_dispatch` используется для проверки сборки и не отправляет IPA внешним тестировщикам.
 
 ---
 

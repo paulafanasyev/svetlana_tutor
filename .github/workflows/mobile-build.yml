@@ -75,6 +75,9 @@ jobs:
           npm ci --legacy-peer-deps
           npm run build
 
+      - name: Patch Capacitor tar import for tar 7+
+        run: node ../../scripts/patch-capacitor-tar-interop.mjs
+
       - name: Add & sync Android platform
         run: |
           [ -d android ] || npx cap add android
@@ -158,7 +161,7 @@ jobs:
   # ─────────────────────────────── iOS ───────────────────────────────
   ios:
     name: iOS · Archive / IPA
-    runs-on: macos-14        # Apple Silicon, Xcode 15+
+    runs-on: macos-15        # Поддерживаемый Apple Silicon runner, Xcode 15+
     defaults:
       run:
         working-directory: apps/web
@@ -180,6 +183,9 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run build
+
+      - name: Patch Capacitor tar import for tar 7+
+        run: node ../../scripts/patch-capacitor-tar-interop.mjs
 
       # `cap add ios` сам запускает pod install по шаблонному Podfile (target 13.0),
       # который падает на плагине TTS (нужен iOS 14). Даём этому pod install
@@ -287,7 +293,7 @@ jobs:
 
       # ── Необязательно: авто-загрузка в TestFlight (при UPLOAD_TO_TESTFLIGHT=true) ──
       - name: Upload to TestFlight
-        if: steps.sign.outputs.enabled == 'true' && vars.UPLOAD_TO_TESTFLIGHT == 'true'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && steps.sign.outputs.enabled == 'true' && vars.UPLOAD_TO_TESTFLIGHT == 'true'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
