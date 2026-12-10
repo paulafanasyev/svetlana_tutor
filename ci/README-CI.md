@@ -62,7 +62,7 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | tr -d '\n' | pbcopy    # macOS
 
 ### Авто-загрузка в TestFlight (необязательно)
 Добавьте **переменную** (не секрет): Settings → Variables → `UPLOAD_TO_TESTFLIGHT = true`.
-Тогда после экспорта IPA автоматически загружается в TestFlight тем же API-ключом только при push release-тега. Ручной `workflow_dispatch` используется для проверки сборки и не отправляет IPA внешним тестировщикам.
+Тогда после экспорта IPA автоматически загружается в TestFlight тем же API-ключом только при push стабильного release-тега. Ручной `workflow_dispatch` и prerelease-теги с дефисом используются для проверки сборки и не отправляют IPA внешним тестировщикам.
 
 ---
 

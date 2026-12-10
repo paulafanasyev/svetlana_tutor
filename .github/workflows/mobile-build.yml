@@ -293,7 +293,7 @@ jobs:
 
       # ── Необязательно: авто-загрузка в TestFlight (при UPLOAD_TO_TESTFLIGHT=true) ──
       - name: Upload to TestFlight
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && steps.sign.outputs.enabled == 'true' && vars.UPLOAD_TO_TESTFLIGHT == 'true'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-') && steps.sign.outputs.enabled == 'true' && vars.UPLOAD_TO_TESTFLIGHT == 'true'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
