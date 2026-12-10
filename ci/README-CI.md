@@ -7,7 +7,8 @@ Workflow: [`.github/workflows/mobile-build.yml`](../.github/workflows/mobile-bui
 
 | Условие | Android (ubuntu-latest) | iOS (macos-15, Apple Silicon) |
 |---|---|---|
-| **Без секретов** (работает сразу) | `app-debug.apk` | Неподписанный `.xcarchive` (проверка компиляции) |
+| **Ручной запуск / prerelease без секретов подписи** | `app-debug.apk` | Неподписанный `.xcarchive` (проверка компиляции) |
+| **Стабильный version tag** | Требуются все Android signing secrets; иначе запуск завершается ошибкой | Требуются все App Store Connect signing secrets; иначе запуск завершается ошибкой |
 | **С секретами подписи** | `app-release.apk` + `app-release.aab` (подписаны) | Подписанный IPA (+ опционально загрузка в TestFlight) |
 
 Артефакты доступны во вкладке **Actions → выбранный запуск → Artifacts**.
@@ -16,6 +17,8 @@ Workflow: [`.github/workflows/mobile-build.yml`](../.github/workflows/mobile-bui
 - **Вручную:** Actions → *Mobile Build* → **Run workflow**.
 - **На теге релиза:** `git tag v1.0.0 && git push --tags`.
 - Сборка на каждый push в `main` отключена по умолчанию (macOS-минуты дороже ~в 10×). Включается раскомментированием `branches: [main]` в workflow.
+- Ручной запуск и prerelease-тег без credentials проверяют компиляцию. Если для платформы задана только часть её signing secrets, запуск завершается ошибкой.
+- Стабильный тег без дефиса требует полный комплект Android- и iOS-credentials до сборки. Это исключает зелёный запуск без подписанных пакетов.
 
 Ключевая деталь: нативные папки `android/` и `ios/` **не хранятся в репозитории** — они создаются на каждом запуске (`npx cap add` + `cap sync`), поэтому сборка полностью воспроизводима и не «тухнет». Перед генерацией платформ workflow применяет проверяемую совместимость Capacitor 6 с named API `tar.extract`; версия `tar` закреплена на security-fixed `7.5.x`.
 
