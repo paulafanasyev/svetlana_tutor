@@ -4,8 +4,9 @@ name: Mobile Build (Android APK + iOS Archive)
 # - Android собирается на ubuntu, iOS — на macOS (требование Apple).
 # - Нативные папки android/ios НЕ хранятся в репозитории: они генерируются
 #   на каждом запуске через `npx cap add` + `cap sync` (детерминированно).
-# - Без секретов workflow всё равно зелёный: Android → debug-APK,
-#   iOS → неподписанный архив (проверка, что проект компилируется).
+# - Без секретов ручной запуск и prerelease-тег проверяют компиляцию:
+#   Android → debug-APK, iOS → неподписанный архив.
+# - Стабильный version tag требует полный набор ключей подписи и падает, если их нет.
 # - Подписанный релиз (release APK/AAB, IPA, загрузка в TestFlight)
 #   включается АВТОМАТИЧЕСКИ, как только добавлены соответствующие секреты.
 #   Список секретов и как их получить — в ci/README-CI.md.
@@ -38,22 +39,51 @@ jobs:
         working-directory: apps/web
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Require Android signing secrets for stable release tags
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          missing=()
+          [[ -n "$KS" ]] || missing+=(ANDROID_KEYSTORE_BASE64)
+          [[ -n "$STORE_PASS" ]] || missing+=(ANDROID_KEYSTORE_PASSWORD)
+          [[ -n "$KEY_ALIAS" ]] || missing+=(ANDROID_KEY_ALIAS)
+          [[ -n "$KEY_PASS" ]] || missing+=(ANDROID_KEY_PASSWORD)
+          if (( ${#missing[@]} )); then
+            printf '::error::Stable release tag requires all Android signing secrets; missing: %s\n' "${missing[*]}"
+            exit 1
+          fi
 
       - name: Setup Node ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
           # cache: npm  ← включите, добавив apps/web/package-lock.json
 
       - name: Setup JDK 17 (Temurin)
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: false
+          packages: ''
+
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          # setup-android@v3 feeds 10 "y" answers; this runner still reported 7 agreements pending.
+          # Keep sdkmanager last so its exit status determines whether acceptance succeeded.
+          set +o pipefail
+          yes | sdkmanager --licenses
 
       - name: Install SDK packages
         run: |
@@ -63,6 +93,12 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run build
+
+      - name: Verify Piper runtime is excluded from the app bundle
+        run: node ../../scripts/verify-piper-release.mjs dist
+
+      - name: Patch Capacitor tar import for tar 7+
+        run: node ../../scripts/patch-capacitor-tar-interop.mjs
 
       - name: Add & sync Android platform
         run: |
@@ -80,7 +116,7 @@ jobs:
           ./gradlew assembleDebug --stacktrace
 
       - name: Upload debug APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-debug-apk
           path: apps/web/android/app/build/outputs/apk/debug/app-debug.apk
@@ -91,9 +127,25 @@ jobs:
         id: sign
         env:
           KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          if [ -n "$KS" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT";
-          else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "::notice::ANDROID_KEYSTORE_BASE64 не задан — собран только debug-APK"; fi
+          if [[ -z "$KS" && -z "$STORE_PASS" && -z "$KEY_ALIAS" && -z "$KEY_PASS" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Android signing secrets are absent — only the debug APK will be built"
+            exit 0
+          fi
+          missing=()
+          [[ -n "$KS" ]] || missing+=(ANDROID_KEYSTORE_BASE64)
+          [[ -n "$STORE_PASS" ]] || missing+=(ANDROID_KEYSTORE_PASSWORD)
+          [[ -n "$KEY_ALIAS" ]] || missing+=(ANDROID_KEY_ALIAS)
+          [[ -n "$KEY_PASS" ]] || missing+=(ANDROID_KEY_PASSWORD)
+          if (( ${#missing[@]} )); then
+            printf '::error::Incomplete Android signing configuration; missing: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       - name: Decode keystore
         if: steps.sign.outputs.enabled == 'true'
@@ -136,7 +188,7 @@ jobs:
 
       - name: Upload signed APK + AAB
         if: steps.sign.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: android-release
           path: |
@@ -147,13 +199,31 @@ jobs:
   # ─────────────────────────────── iOS ───────────────────────────────
   ios:
     name: iOS · Archive / IPA
-    runs-on: macos-14        # Apple Silicon, Xcode 15+
+    runs-on: macos-15        # Поддерживаемый Apple Silicon runner, Xcode 15+
     defaults:
       run:
         working-directory: apps/web
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+
+      - name: Require iOS signing secrets for stable release tags
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(github.ref_name, '-')
+        env:
+          ASC_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=()
+          [[ -n "$ASC_KEY" ]] || missing+=(ASC_API_KEY_P8)
+          [[ -n "$ASC_KEY_ID" ]] || missing+=(ASC_KEY_ID)
+          [[ -n "$ASC_ISSUER_ID" ]] || missing+=(ASC_ISSUER_ID)
+          [[ -n "$TEAM_ID" ]] || missing+=(APPLE_TEAM_ID)
+          if (( ${#missing[@]} )); then
+            printf '::error::Stable release tag requires all iOS signing secrets; missing: %s\n' "${missing[*]}"
+            exit 1
+          fi
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
@@ -161,7 +231,7 @@ jobs:
           xcode-version: latest-stable
 
       - name: Setup Node ${{ env.NODE_VERSION }}
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
 
@@ -169,6 +239,12 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run build
+
+      - name: Verify Piper runtime is excluded from the app bundle
+        run: node ../../scripts/verify-piper-release.mjs dist
+
+      - name: Patch Capacitor tar import for tar 7+
+        run: node ../../scripts/patch-capacitor-tar-interop.mjs
 
       # `cap add ios` сам запускает pod install по шаблонному Podfile (target 13.0),
       # который падает на плагине TTS (нужен iOS 14). Даём этому pod install
@@ -189,9 +265,25 @@ jobs:
         id: sign
         env:
           ASC_KEY: ${{ secrets.ASC_API_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          if [ -n "$ASC_KEY" ]; then echo "enabled=true" >> "$GITHUB_OUTPUT";
-          else echo "enabled=false" >> "$GITHUB_OUTPUT"; echo "::notice::ASC_API_KEY_P8 не задан — собран только неподписанный архив (проверка компиляции)"; fi
+          if [[ -z "$ASC_KEY" && -z "$ASC_KEY_ID" && -z "$ASC_ISSUER_ID" && -z "$TEAM_ID" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::iOS signing secrets are absent — only the unsigned archive will be built"
+            exit 0
+          fi
+          missing=()
+          [[ -n "$ASC_KEY" ]] || missing+=(ASC_API_KEY_P8)
+          [[ -n "$ASC_KEY_ID" ]] || missing+=(ASC_KEY_ID)
+          [[ -n "$ASC_ISSUER_ID" ]] || missing+=(ASC_ISSUER_ID)
+          [[ -n "$TEAM_ID" ]] || missing+=(APPLE_TEAM_ID)
+          if (( ${#missing[@]} )); then
+            printf '::error::Incomplete iOS signing configuration; missing: %s\n' "${missing[*]}"
+            exit 1
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
 
       # ── Без секретов: неподписанный архив = «проект компилируется» ──
       - name: Build UNSIGNED archive (compile check)
@@ -208,7 +300,7 @@ jobs:
 
       - name: Upload unsigned archive
         if: steps.sign.outputs.enabled == 'false'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-unsigned-archive
           path: ${{ runner.temp }}/App-unsigned.xcarchive.zip
@@ -268,7 +360,7 @@ jobs:
 
       - name: Upload IPA
         if: steps.sign.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ios-ipa
           path: ${{ runner.temp }}/export/*.ipa
@@ -276,7 +368,7 @@ jobs:
 
       # ── Необязательно: авто-загрузка в TestFlight (при UPLOAD_TO_TESTFLIGHT=true) ──
       - name: Upload to TestFlight
-        if: steps.sign.outputs.enabled == 'true' && vars.UPLOAD_TO_TESTFLIGHT == 'true'
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && !contains(github.ref, '-') && steps.sign.outputs.enabled == 'true' && vars.UPLOAD_TO_TESTFLIGHT == 'true'
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}

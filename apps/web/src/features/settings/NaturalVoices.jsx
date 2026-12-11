@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Toggle } from '../../ui/kit.jsx';
 import { tts } from '../../audio/tts.js';
 import {
-  piperSupported, piperEnabled, setPiperEnabled, voiceIdFor, isStored, downloadState, downloadError,
+  piperBuildEnabled, piperSupported, piperEnabled, setPiperEnabled, voiceIdFor, isStored, downloadState, downloadError,
   downloadVoice, removeVoices, onPiperChange, hasAnyStored, VOICE_CREDITS,
 } from '../../audio/piperVoice.js';
 
@@ -18,6 +18,7 @@ const TXT = {
     browserVoice: 'голос браузера',
     remove: 'Удалить все скачанные голоса',
     confirm: 'Удалить скачанные голоса всех учителей? Их можно будет скачать снова.',
+    disabled: 'Естественные голоса Piper недоступны в этой сборке. Продолжают работать голоса браузера и устройства. Ранее скачанные модели не удаляются автоматически.',
     unsupported: 'Этот браузер не поддерживает естественные голоса, используется обычный.',
     en: 'английский', ru: 'русский',
   },
@@ -32,6 +33,7 @@ const TXT = {
     browserVoice: 'browser voice',
     remove: 'Delete all downloaded voices',
     confirm: 'Delete downloaded voices of all teachers? You can download them again.',
+    disabled: 'Piper natural voices are unavailable in this build. Browser and device voices remain available. Previously downloaded models are not removed automatically.',
     unsupported: 'This browser does not support natural voices; the regular voice is used.',
     en: 'English', ru: 'Russian',
   },
@@ -44,6 +46,9 @@ export default function NaturalVoices({ teacher, locale }) {
   const [, setTick] = useState(0);
   useEffect(() => onPiperChange(() => setTick((n) => n + 1)), []);
 
+  if (!piperBuildEnabled()) {
+    return <div className="text-sm font-semibold text-ink/60">🎙 {t.disabled}</div>;
+  }
   if (!piperSupported()) {
     return <div className="text-sm font-semibold text-ink/60">🎙 {t.unsupported}</div>;
   }

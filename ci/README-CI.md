@@ -5,9 +5,10 @@ Workflow: [`.github/workflows/mobile-build.yml`](../.github/workflows/mobile-bui
 
 ## Что собирается
 
-| Условие | Android (ubuntu-latest) | iOS (macos-14) |
+| Условие | Android (ubuntu-latest) | iOS (macos-15, Apple Silicon) |
 |---|---|---|
-| **Без секретов** (работает сразу) | `app-debug.apk` | Неподписанный `.xcarchive` (проверка компиляции) |
+| **Ручной запуск / prerelease без секретов подписи** | `app-debug.apk` | Неподписанный `.xcarchive` (проверка компиляции) |
+| **Стабильный version tag** | Требуются все Android signing secrets; иначе запуск завершается ошибкой | Требуются все App Store Connect signing secrets; иначе запуск завершается ошибкой |
 | **С секретами подписи** | `app-release.apk` + `app-release.aab` (подписаны) | Подписанный IPA (+ опционально загрузка в TestFlight) |
 
 Артефакты доступны во вкладке **Actions → выбранный запуск → Artifacts**.
@@ -16,8 +17,16 @@ Workflow: [`.github/workflows/mobile-build.yml`](../.github/workflows/mobile-bui
 - **Вручную:** Actions → *Mobile Build* → **Run workflow**.
 - **На теге релиза:** `git tag v1.0.0 && git push --tags`.
 - Сборка на каждый push в `main` отключена по умолчанию (macOS-минуты дороже ~в 10×). Включается раскомментированием `branches: [main]` в workflow.
+- Ручной запуск и prerelease-тег без credentials проверяют компиляцию. Если для платформы задана только часть её signing secrets, запуск завершается ошибкой.
+- Стабильный тег без дефиса требует полный комплект Android- и iOS-credentials до сборки. Это исключает зелёный запуск без подписанных пакетов.
 
-Ключевая деталь: нативные папки `android/` и `ios/` **не хранятся в репозитории** — они создаются на каждом запуске (`npx cap add` + `cap sync`), поэтому сборка полностью воспроизводима и не «тухнет».
+Ключевая деталь: нативные папки `android/` и `ios/` **не хранятся в репозитории** — они создаются на каждом запуске (`npx cap add` + `cap sync`), поэтому сборка полностью воспроизводима и не «тухнет». Перед генерацией платформ workflow применяет проверяемую совместимость Capacitor 6 с named API `tar.extract`; версия `tar` закреплена на security-fixed `7.5.x`.
+
+## Защита релизной сборки от Piper runtime
+
+Любая production-сборка через `vite build` заменяет `@mintplex-labs/piper-tts-web` на no-network stub. Проверка кода также fail-closed: естественные голоса доступны только в Vite dev server при явном `VITE_ENABLE_PIPER_TTS=true`. В release builds и мобильных приложениях остаются браузерный и нативный системный TTS.
+
+Web CI и оба мобильных job сканируют собранный `dist` и завершаются ошибкой, если находят известные Piper runtime или voice-model fetch references. Это технический контроль состава сборки; он не закрывает юридический вопрос для повторного включения Piper и не заменяет проверку остальных моделей и media/assets. Подробности и открытые provenance gaps перечислены в [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
 
 ---
 
@@ -62,7 +71,7 @@ base64 -i AuthKey_XXXXXXXXXX.p8 | tr -d '\n' | pbcopy    # macOS
 
 ### Авто-загрузка в TestFlight (необязательно)
 Добавьте **переменную** (не секрет): Settings → Variables → `UPLOAD_TO_TESTFLIGHT = true`.
-Тогда после экспорта IPA автоматически заливается в TestFlight тем же API-ключом.
+Тогда после экспорта IPA автоматически загружается в TestFlight тем же API-ключом только при push стабильного release-тега. Ручной `workflow_dispatch` и prerelease-теги с дефисом используются для проверки сборки и не отправляют IPA внешним тестировщикам.
 
 ---
 
