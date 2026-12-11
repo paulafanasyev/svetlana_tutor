@@ -1,12 +1,14 @@
 // Natural neural voices (Piper TTS, @mintplex-labs/piper-tts-web) running in the browser.
 // Each voice model (~63 MB) is downloaded once and cached in the browser (OPFS).
 // Until a voice is cached the regular browser voice speaks.
+// Application builds replace the Piper package with a no-network stub. Real Piper
+// loading is available only in an explicitly opted-in Vite development server.
 //
 // Only voices with a clear commercial-friendly license are used (see MODEL_CARD on
 // huggingface.co/rhasspy/piper-voices). There is no cleanly licensed female Russian
 // Piper voice, so Светлана and Ольга speak Russian with the browser voice.
 
-const KEY = 'aet_voice_engine';       // 'piper' (default) | 'browser'
+const KEY = 'aet_voice_engine';       // 'piper' | 'browser'
 const STORED_KEY = 'aet_piper_stored'; // JSON array of voice ids verified in OPFS
 
 // Teacher id -> Piper voice per language (null = use the browser voice).
@@ -32,7 +34,10 @@ const ls = {
   del(key) { try { root?.localStorage?.removeItem(key); } catch {} },
 };
 
-export const piperSupported = () => !!(
+export function piperBuildEnabled() {
+  return typeof __PIPER_DEV_ALLOWED__ !== 'undefined' && __PIPER_DEV_ALLOWED__ === true;
+}
+export const piperSupported = () => piperBuildEnabled() && !!(
   root && root.isSecureContext !== false && typeof root.WebAssembly === 'object' && typeof root.Worker === 'function'
   && typeof root.navigator?.storage?.getDirectory === 'function'
 );
@@ -58,6 +63,7 @@ export function voiceIdFor(teacher, lang) {
 // The library (and onnxruntime) is only loaded when a natural voice is actually used.
 let libPromise = null;
 function lib() {
+  if (!piperBuildEnabled()) return Promise.reject(new Error('Piper is disabled in this build.'));
   if (!libPromise) libPromise = import('@mintplex-labs/piper-tts-web').catch((error) => { libPromise = null; throw error; });
   return libPromise;
 }

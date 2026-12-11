@@ -94,6 +94,9 @@ jobs:
           npm ci --legacy-peer-deps
           npm run build
 
+      - name: Verify Piper runtime is excluded from the app bundle
+        run: node ../../scripts/verify-piper-release.mjs dist
+
       - name: Patch Capacitor tar import for tar 7+
         run: node ../../scripts/patch-capacitor-tar-interop.mjs
 
@@ -236,6 +239,9 @@ jobs:
         run: |
           npm ci --legacy-peer-deps
           npm run build
+
+      - name: Verify Piper runtime is excluded from the app bundle
+        run: node ../../scripts/verify-piper-release.mjs dist
 
       - name: Patch Capacitor tar import for tar 7+
         run: node ../../scripts/patch-capacitor-tar-interop.mjs

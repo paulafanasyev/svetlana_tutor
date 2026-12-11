@@ -49,6 +49,9 @@ jobs:
       - name: Build web app
         working-directory: apps/web
         run: npx vite build --base=./
+      - name: Verify Piper runtime is excluded from the production bundle
+        working-directory: apps/web
+        run: node ../../scripts/verify-piper-release.mjs dist
       - name: Upload build artifact
         uses: actions/upload-artifact@v7
         with:

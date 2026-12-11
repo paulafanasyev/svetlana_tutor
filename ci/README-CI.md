@@ -22,6 +22,12 @@ Workflow: [`.github/workflows/mobile-build.yml`](../.github/workflows/mobile-bui
 
 Ключевая деталь: нативные папки `android/` и `ios/` **не хранятся в репозитории** — они создаются на каждом запуске (`npx cap add` + `cap sync`), поэтому сборка полностью воспроизводима и не «тухнет». Перед генерацией платформ workflow применяет проверяемую совместимость Capacitor 6 с named API `tar.extract`; версия `tar` закреплена на security-fixed `7.5.x`.
 
+## Защита релизной сборки от Piper runtime
+
+Любая production-сборка через `vite build` заменяет `@mintplex-labs/piper-tts-web` на no-network stub. Проверка кода также fail-closed: естественные голоса доступны только в Vite dev server при явном `VITE_ENABLE_PIPER_TTS=true`. В release builds и мобильных приложениях остаются браузерный и нативный системный TTS.
+
+Web CI и оба мобильных job сканируют собранный `dist` и завершаются ошибкой, если находят известные Piper runtime или voice-model fetch references. Это технический контроль состава сборки; он не закрывает юридический вопрос для повторного включения Piper и не заменяет проверку остальных моделей и media/assets. Подробности и открытые provenance gaps перечислены в [`THIRD_PARTY_NOTICES.md`](../THIRD_PARTY_NOTICES.md).
+
 ---
 
 ## Секреты для Android (Settings → Secrets and variables → Actions)

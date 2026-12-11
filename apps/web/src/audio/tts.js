@@ -1,6 +1,6 @@
-// Local teacher speech. Natural Piper voices are used once their model is cached
-// (see piperVoice.js); otherwise browser SpeechSynthesis, and Capacitor's
-// TextToSpeech plugin in native WebViews where SpeechSynthesis is absent.
+// Local teacher speech. Natural Piper voices are available only in an explicitly
+// opted-in Vite development server (see piperVoice.js). Application builds use
+// browser SpeechSynthesis or Capacitor's TextToSpeech plugin in native WebViews.
 //
 // Chrome pitfalls handled here (they made teachers silent in v2):
 //  * speak() right after cancel() is dropped -> cancel only when busy, then wait.
